@@ -2,6 +2,8 @@
 
 **[Live Demo →](https://thatkasimir.github.io/Black-Hole-simulation/)** · **[Mathematical Report (`PHYSICS.md`)](./PHYSICS.md)**
 
+![Kerr Black Hole Raytracer Preview](./docs/preview.png)
+
 A real-time **Kerr spacetime** general-relativistic black hole raytracer built with **Vite + TypeScript + WebGL2 (`GLSL 300 es`)**.
 
 ## Highlights
