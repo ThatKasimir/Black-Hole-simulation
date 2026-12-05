@@ -290,17 +290,18 @@ function geodesicDeriv(s: GeodesicState, a: number, c: PhotonConstants): Geodesi
   // d^2 v / d tau_M^2 = 0.5 * Theta_v'(v)
   const dpv = -(c.Q + c.Lz * c.Lz - a2E2) * v - 2 * a2E2 * v * v * v;
 
-  // d phi / d tau_M_back
+  // d phi / d tau_M_back: frame-dragging + spherical rotation (handled analytically inside polar cap)
   const deltaU = Math.max(1 - 2 * u + a2 * u2, 1e-6);
-  const sin2 = Math.max(1 - v * v, 1e-6);
-  const dphi = -((a * (2 * c.E * u - a * c.Lz * u2)) / deltaU + c.Lz / sin2);
+  const dphiFd = -(a * (2 * c.E * u - a * c.Lz * u2)) / deltaU;
+  const sin2 = Math.max(1 - v * v, 1e-4);
+  const dphiSph = -c.Lz / sin2;
 
   return {
     u: s.pu,
     pu: dpu,
     v: s.pv,
     pv: dpv,
-    phi: dphi,
+    phi: dphiFd + dphiSph,
   };
 }
 
@@ -315,7 +316,8 @@ function addScaled(base: GeodesicState, k: GeodesicState, h: number): GeodesicSt
 }
 
 /**
- * Single 4th-order Runge-Kutta step in backward Mino time.
+ * Single 4th-order Runge-Kutta step in backward Mino time with exact analytical
+ * polar-cap azimuthal integration (eliminating 1/sin^2(theta) seams at v -> +-1).
  */
 export function rk4Step(s: GeodesicState, h: number, a: number, c: PhotonConstants): GeodesicState {
   const k1 = geodesicDeriv(s, a, c);
@@ -323,13 +325,38 @@ export function rk4Step(s: GeodesicState, h: number, a: number, c: PhotonConstan
   const k3 = geodesicDeriv(addScaled(s, k2, 0.5 * h), a, c);
   const k4 = geodesicDeriv(addScaled(s, k3, h), a, c);
   const h6 = h / 6;
-  return {
+  const next: GeodesicState = {
     u: s.u + h6 * (k1.u + 2 * k2.u + 2 * k3.u + k4.u),
     pu: s.pu + h6 * (k1.pu + 2 * k2.pu + 2 * k3.pu + k4.pu),
     v: s.v + h6 * (k1.v + 2 * k2.v + 2 * k3.v + k4.v),
     pv: s.pv + h6 * (k1.pv + 2 * k2.pv + 2 * k3.pv + k4.pv),
     phi: s.phi + h6 * (k1.phi + 2 * k2.phi + 2 * k3.phi + k4.phi),
   };
+
+  const inPolarCap =
+    Math.abs(s.v) > 0.92 ||
+    Math.abs(next.v) > 0.92 ||
+    (s.pv * next.pv < 0 && Math.abs(s.v) > 0.8);
+  if (inPolarCap) {
+    const a2 = a * a;
+    const u0 = s.u;
+    const u1 = next.u;
+    const uM = 0.5 * (u0 + u1);
+    const fd0 = -(a * (2 * c.E * u0 - a * c.Lz * u0 * u0)) / Math.max(1 - 2 * u0 + a2 * u0 * u0, 1e-6);
+    const fdM = -(a * (2 * c.E * uM - a * c.Lz * uM * uM)) / Math.max(1 - 2 * uM + a2 * uM * uM, 1e-6);
+    const fd1 = -(a * (2 * c.E * u1 - a * c.Lz * u1 * u1)) / Math.max(1 - 2 * u1 + a2 * u1 * u1, 1e-6);
+    const dPhiFd = (h / 6) * (fd0 + 4 * fdM + fd1);
+
+    let dPhiSph = 0;
+    if (Math.abs(c.Lz) > 1e-9) {
+      dPhiSph = Math.atan((next.v * next.pv) / c.Lz) - Math.atan((s.v * s.pv) / c.Lz);
+    } else if (s.pv * next.pv < 0) {
+      dPhiSph = Math.PI;
+    }
+    next.phi = s.phi + dPhiFd + dPhiSph;
+  }
+
+  return next;
 }
 
 /**

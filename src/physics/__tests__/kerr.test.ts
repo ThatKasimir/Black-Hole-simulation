@@ -121,16 +121,42 @@ describe('Mino-Time RK4 Null Geodesic Integrator Verification', () => {
     expect(res.maxPolarResidual).toBeLessThan(1e-5);
   });
 
-  it('passes cleanly over the polar axis (theta = 0) with zero singularity', () => {
-    // Polar ray: nPhi = 0 => Lz = 0, aimed upward so it crosses the north pole v -> +1
-    const res = traceKerrGeodesic(20, 0.25, 0, 0.9, -0.8, -0.6, 0, {
-      maxSteps: 800,
-      baseStep: 0.03,
+  it('passes cleanly over the polar axis (theta = 0) with zero azimuthal seam', () => {
+    // Compare three rays grazing the north pole: Lz > 0, Lz = 0, and Lz < 0.
+    // All three must converge to virtually identical asymptotic sky directions (no seam!).
+    const rLeft = traceKerrGeodesic(50, 1.15, 0, 0.998, -0.92, -0.39, -1e-4, {
+      maxSteps: 900,
+      baseStep: 0.04,
     });
-    expect(res.escaped).toBe(true);
-    expect(Number.isFinite(res.finalState.u)).toBe(true);
-    expect(Number.isFinite(res.finalState.v)).toBe(true);
-    expect(res.maxPolarResidual).toBeLessThan(1e-5);
+    const rCenter = traceKerrGeodesic(50, 1.15, 0, 0.998, -0.92, -0.39, 0, {
+      maxSteps: 900,
+      baseStep: 0.04,
+    });
+    const rRight = traceKerrGeodesic(50, 1.15, 0, 0.998, -0.92, -0.39, 1e-4, {
+      maxSteps: 900,
+      baseStep: 0.04,
+    });
+
+    for (const res of [rLeft, rCenter, rRight]) {
+      expect(res.escaped).toBe(true);
+      expect(Number.isFinite(res.finalState.u)).toBe(true);
+      expect(Number.isFinite(res.finalState.v)).toBe(true);
+      expect(Number.isFinite(res.finalState.phi)).toBe(true);
+      expect(res.maxPolarResidual).toBeLessThan(1e-5);
+    }
+
+    const toDir = (s: { v: number; phi: number }) => {
+      const sinT = Math.sqrt(Math.max(0, 1 - s.v * s.v));
+      return [sinT * Math.cos(s.phi), sinT * Math.sin(s.phi), s.v];
+    };
+    const dL = toDir(rLeft.finalState);
+    const dC = toDir(rCenter.finalState);
+    const dR = toDir(rRight.finalState);
+    const dotLC = dL[0] * dC[0] + dL[1] * dC[1] + dL[2] * dC[2];
+    const dotRC = dR[0] * dC[0] + dR[1] * dC[1] + dR[2] * dC[2];
+    // Angular continuity across the north pole better than 0.005 rad (~0.3 deg)
+    expect(dotLC).toBeGreaterThan(0.99998);
+    expect(dotRC).toBeGreaterThan(0.99998);
   });
 
   it('matches exact Schwarzschild critical impact parameter b_c = 3*sqrt(3) M', () => {

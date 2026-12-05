@@ -383,12 +383,16 @@ GeodesicState geodesicDeriv(GeodesicState s, float a, float a2, PhotonConst c) {
   // d^2 v / d tau_M^2 = 0.5 * Theta_v'(v)  [Pure polynomial, zero polar singularity!]
   float dpv = -c.cV * v - 2.0 * c.a2E2 * v * v * v;
 
-  // d phi / d tau_M_back
+  // d phi / d tau_M_back:
+  // Frame-dragging term is completely regular at the poles (v = +-1).
+  // Inside the polar cap (|v| > 0.92), rk4Step replaces next.phi using the exact
+  // analytical integral atan(v * pv / Lz) to eliminate any 1/sin^2(theta) seam.
   float deltaU = max(1.0 - 2.0 * u + a2 * u2, 1e-5);
-  float sin2 = max(1.0 - v * v, 1e-5);
-  float dphi = -((a * (2.0 * c.E * u - a * c.Lz * u2)) / deltaU + c.Lz / sin2);
+  float dphiFd = -(a * (2.0 * c.E * u - a * c.Lz * u2)) / deltaU;
+  float sin2 = max(1.0 - v * v, 1e-4);
+  float dphiSph = -c.Lz / sin2;
 
-  return GeodesicState(s.pu, dpu, s.pv, dpv, dphi);
+  return GeodesicState(s.pu, dpu, s.pv, dpv, dphiFd + dphiSph);
 }
 
 GeodesicState addState(GeodesicState a, GeodesicState b, float h) {
@@ -407,13 +411,38 @@ GeodesicState rk4Step(GeodesicState s, float h, float a, float a2, PhotonConst c
   GeodesicState k3 = geodesicDeriv(addState(s, k2, 0.5 * h), a, a2, c);
   GeodesicState k4 = geodesicDeriv(addState(s, k3, h), a, a2, c);
   float h6 = h / 6.0;
-  return GeodesicState(
+  GeodesicState next = GeodesicState(
     s.u + h6 * (k1.u + 2.0 * k2.u + 2.0 * k3.u + k4.u),
     s.pu + h6 * (k1.pu + 2.0 * k2.pu + 2.0 * k3.pu + k4.pu),
     s.v + h6 * (k1.v + 2.0 * k2.v + 2.0 * k3.v + k4.v),
     s.pv + h6 * (k1.pv + 2.0 * k2.pv + 2.0 * k3.pv + k4.pv),
     s.phi + h6 * (k1.phi + 2.0 * k2.phi + 2.0 * k3.phi + k4.phi)
   );
+
+  // Exact analytical integral of -Lz / (1 - v^2) d tau_M inside the polar cap (|v| > 0.92):
+  //   integral(-Lz / (1 - v^2) d tau_M) = atan(v1 * pv1 / Lz) - atan(v0 * pv0 / Lz)
+  // Completely eliminates the 1/sin^2(theta) polar seam for arbitrary Lz -> 0.
+  bool inPolarCap = (abs(s.v) > 0.92) || (abs(next.v) > 0.92) || (s.pv * next.pv < 0.0 && abs(s.v) > 0.80);
+  if (inPolarCap) {
+    // Recompute pure frame-dragging phi increment cleanly for this step
+    float u0 = s.u;
+    float u1 = next.u;
+    float uM = 0.5 * (u0 + u1);
+    float fd0 = -(a * (2.0 * c.E * u0 - a * c.Lz * u0 * u0)) / max(1.0 - 2.0 * u0 + a2 * u0 * u0, 1e-5);
+    float fdM = -(a * (2.0 * c.E * uM - a * c.Lz * uM * uM)) / max(1.0 - 2.0 * uM + a2 * uM * uM, 1e-5);
+    float fd1 = -(a * (2.0 * c.E * u1 - a * c.Lz * u1 * u1)) / max(1.0 - 2.0 * u1 + a2 * u1 * u1, 1e-5);
+    float dPhiFd = (h / 6.0) * (fd0 + 4.0 * fdM + fd1);
+
+    float dPhiSph = 0.0;
+    if (abs(c.Lz) > 1e-7) {
+      dPhiSph = atan(next.v * next.pv / c.Lz) - atan(s.v * s.pv / c.Lz);
+    } else if (s.pv * next.pv < 0.0) {
+      dPhiSph = PI;
+    }
+    next.phi = s.phi + dPhiFd + dPhiSph;
+  }
+
+  return next;
 }
 
 void main() {
