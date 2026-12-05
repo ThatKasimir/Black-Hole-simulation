@@ -49,7 +49,7 @@ function bootstrap(): void {
       mathDrawer.toggle();
       mathDrawer.updateLiveValues(state);
     },
-    onResetCamera: () => applyPreset(state.activePreset === 'custom' ? 'gargantua' : state.activePreset),
+    onResetCamera: () => applyPreset(state.activePreset === 'custom' ? 'schwarzschild' : state.activePreset),
   });
 
   // Keyboard shortcuts: H = Cinema Mode, M = Math Drawer, Space = Pause, R = Reset Preset
@@ -65,7 +65,7 @@ function bootstrap(): void {
       e.preventDefault();
       state.paused = !state.paused;
     } else if (key === 'r') {
-      applyPreset(state.activePreset === 'custom' ? 'gargantua' : state.activePreset);
+      applyPreset(state.activePreset === 'custom' ? 'schwarzschild' : state.activePreset);
     }
   });
 

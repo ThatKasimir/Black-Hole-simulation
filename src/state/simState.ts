@@ -236,20 +236,20 @@ export const CINEMATIC_PRESETS: CinematicPreset[] = [
 
 export function createInitialState(): SimulationState {
   const base: SimulationState = {
-    spin: 0.998,
-    camR: 22.0,
-    camTheta: 1.43,
-    camPhi: 0.2,
-    camRoll: -0.11,
+    spin: 0.0,
+    camR: 25.5,
+    camTheta: 1.38,
+    camPhi: 0.0,
+    camRoll: 0.0,
     fovDeg: 46,
-    diskOuter: 20.0,
-    diskTempPeak: 7200,
-    diskDensity: 1.15,
+    diskOuter: 22.0,
+    diskTempPeak: 6400,
+    diskDensity: 1.1,
     diskThickness: 1.0,
-    jetPower: 0.18,
+    jetPower: 0.0,
     starBrightness: 1.0,
-    exposure: 1.05,
-    bloomStrength: 0.36,
+    exposure: 1.1,
+    bloomStrength: 0.34,
     enableDisk: true,
     enableDoppler: true,
     enableGravRedshift: true,
@@ -259,7 +259,7 @@ export function createInitialState(): SimulationState {
     paused: false,
     viewMode: 0,
     quality: 'balanced',
-    activePreset: 'gargantua',
+    activePreset: 'schwarzschild',
   };
   return base;
 }
